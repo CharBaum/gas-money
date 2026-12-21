@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gas Money</title>
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gas Money">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root {
+    --bg: #f4f6f5; --card: #fff; --ink: #14201d; --muted: #5d6b67;
+    --line: #dfe5e3; --accent: #0f766e; --accent-ink: #fff; --soft: #e6f2f0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e1513; --card: #17211e; --ink: #e8efed; --muted: #97a6a2;
+            --line: #2a3733; --accent: #2bb3a3; --accent-ink: #062320; --soft: #1d2f2b; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 440px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 4px 0 2px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+  .field { margin-bottom: 16px; }
+  .field:last-child { margin-bottom: 0; }
+  .input-wrap { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); padding: 0 12px; }
+  .input-wrap:focus-within { border-color: var(--accent); }
+  .input-wrap span { color: var(--muted); font-size: 15px; }
+  input[type=number] {
+    flex: 1; min-width: 0; width: 100%; border: 0; background: transparent; color: var(--ink);
+    font-size: 20px; padding: 12px 6px; outline: none;
+  }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 6px; display: flex; justify-content: space-between; gap: 8px; }
+  .link { background: none; border: 0; color: var(--accent); font: inherit; padding: 0; cursor: pointer; text-decoration: underline; }
+  .row { display: flex; gap: 12px; }
+  .row .field { flex: 1; min-width: 0; }
+  .toggle { display: flex; align-items: center; gap: 10px; font-size: 15px; margin-top: 10px; }
+  .toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .result { background: var(--accent); color: var(--accent-ink); border: 0; text-align: center; }
+  .result .label { font-size: 14px; opacity: .85; }
+  .result .total { font-size: 48px; font-weight: 700; letter-spacing: -1px; margin: 2px 0; }
+  .result .each { font-size: 18px; font-weight: 600; }
+  .result .detail { font-size: 13px; opacity: .85; margin-top: 6px; }
+  .copy { margin-top: 12px; width: 100%; border: 0; border-radius: 12px; padding: 12px; font-size: 16px; font-weight: 600;
+          background: var(--soft); color: var(--ink); cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <h1>⛽ Gas Money</h1>
+  <p class="sub">What my friends owe me for the ride.</p>
+
+  <section class="card">
+    <div class="field">
+      <label for="miles">Distance driven</label>
+      <div class="input-wrap"><input id="miles" type="number" inputmode="decimal" min="0" step="0.1" placeholder="0"><span>miles</span></div>
+      <label class="toggle"><input id="round" type="checkbox"> Round trip (double it)</label>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="mpg">MPG</label>
+        <div class="input-wrap"><input id="mpg" type="number" inputmode="decimal" min="1" step="0.1" value="20"><span>mpg</span></div>
+        <div class="hint"><span>2018 Tacoma SR5</span></div>
+      </div>
+      <div class="field">
+        <label for="split">Split between</label>
+        <div class="input-wrap"><input id="split" type="number" inputmode="numeric" min="1" step="1" value="1"><span>people</span></div>
+        <div class="hint"><span>Count yourself if you chip in</span></div>
+      </div>
+    </div>
+    <div class="field">
+      <label for="price">Gas price</label>
+      <div class="input-wrap"><span>$</span><input id="price" type="number" inputmode="decimal" min="0" step="0.01"><span>/gal</span></div>
+      <div class="hint"><span id="priceNote">Loading Dallas average…</span><button class="link" id="resetPrice" hidden>Use Dallas avg</button></div>
+    </div>
+  </section>
+
+  <section class="card result" aria-live="polite">
+    <div class="label">Total spent on gas</div>
+    <div class="total" id="total">$0.00</div>
+    <div class="each" id="each"></div>
+    <div class="detail" id="detail">Enter the miles driven</div>
+  </section>
+
+  <button class="copy" id="copy">Copy text to send</button>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const miles = $('miles'), round = $('round'), mpg = $('mpg'), split = $('split'), price = $('price');
+  const FALLBACK = { price: 2.95, source: 'AAA Dallas metro average, regular', asOf: '2026-12-20' };
+  let live = null;
+
+  // Remember MPG and split between visits.
+  const saved = JSON.parse(localStorage.getItem('gasmoney') || '{}');
+  if (saved.mpg) mpg.value = saved.mpg;
+  if (saved.split) split.value = saved.split;
+
+  const money = n => '$' + (Math.round(n * 100) / 100).toFixed(2);
+  const num = el => parseFloat(el.value);
+
+  function fmtDate(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  function calc() {
+    const dist = (num(miles) || 0) * (round.checked ? 2 : 1);
+    const m = num(mpg), p = num(price), people = Math.max(1, Math.floor(num(split) || 1));
+    let total = 0;
+    if (dist > 0 && m > 0 && p >= 0) total = dist / m * p;
+    $('total').textContent = money(total);
+    $('each').textContent = people > 1 ? money(total / people) + ' each (' + people + ' people)' : '';
+    $('detail').textContent = dist > 0 && m > 0
+      ? dist.toFixed(1).replace(/\.0$/, '') + ' mi ÷ ' + m + ' mpg = ' + (dist / m).toFixed(2) + ' gal × ' + money(p || 0)
+      : 'Enter the miles driven';
+    $('resetPrice').hidden = !live || Math.abs(p - live.price) < 0.0005;
+    localStorage.setItem('gasmoney', JSON.stringify({ mpg: mpg.value, split: split.value }));
+    return { dist, total, people };
+  }
+
+  function useLive() {
+    price.value = live.price.toFixed(2);
+    $('priceNote').textContent = 'Dallas avg, AAA, ' + fmtDate(live.asOf);
+    calc();
+  }
+
+  [miles, round, mpg, split, price].forEach(el => el.addEventListener('input', calc));
+  $('resetPrice').addEventListener('click', useLive);
+
+  $('copy').addEventListener('click', async () => {
+    const { dist, total, people } = calc();
+    if (!(dist > 0)) { miles.focus(); return; }
+    const msg = people > 1
+      ? 'Gas for the ' + dist.toFixed(1).replace(/\.0$/, '') + ' mi trip came to ' + money(total) + ', so ' + money(total / people) + ' each. Thanks!'
+      : 'Gas for the ' + dist.toFixed(1).replace(/\.0$/, '') + ' mi trip came to ' + money(total) + '. Thanks!';
+    try {
+      if (navigator.share && /Mobi|iPhone|Android/i.test(navigator.userAgent)) await navigator.share({ text: msg });
+      else { await navigator.clipboard.writeText(msg); $('copy').textContent = 'Copied!'; setTimeout(() => $('copy').textContent = 'Copy text to send', 1500); }
+    } catch (e) { /* share sheet dismissed */ }
+  });
+
+  fetch('gas.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : Promise.reject())
+    .then(d => { if (!(d.price > 0)) throw 0; live = d; })
+    .catch(() => { live = FALLBACK; })
+    .finally(useLive);
+})();
+</script>
+</body>
+</html>
