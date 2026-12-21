@@ -99,6 +99,8 @@
   const miles = $('miles'), round = $('round'), mpg = $('mpg'), split = $('split'), price = $('price');
   const FALLBACK = { price: 2.95, source: 'AAA Dallas metro average, regular', asOf: '2026-12-20' };
   let live = null;
+  const VENMO_USER = '@Charlie-Baumgarten';
+  const VENMO_LINK = '';
 
   // Remember MPG and split between visits.
   const saved = JSON.parse(localStorage.getItem('gasmoney') || '{}');
@@ -140,9 +142,10 @@
   $('copy').addEventListener('click', async () => {
     const { dist, total, people } = calc();
     if (!(dist > 0)) { miles.focus(); return; }
-    const msg = people > 1
-      ? 'Gas for the ' + dist.toFixed(1).replace(/\.0$/, '') + ' mi trip came to ' + money(total) + ', so ' + money(total / people) + ' each. Thanks!'
-      : 'Gas for the ' + dist.toFixed(1).replace(/\.0$/, '') + ' mi trip came to ' + money(total) + '. Thanks!';
+    const mi = dist.toFixed(1).replace(/\.0$/, '');
+    const msg = 'Gas for the ' + mi + ' mi trip came to ' + money(total) + ', so please venmo ' +
+      money(total / people) + (people > 1 ? ' each' : '') + ' to ' + VENMO_USER + '. Thanks!' +
+      (VENMO_LINK ? ' ' + VENMO_LINK : '');
     try {
       if (navigator.share && /Mobi|iPhone|Android/i.test(navigator.userAgent)) await navigator.share({ text: msg });
       else { await navigator.clipboard.writeText(msg); $('copy').textContent = 'Copied!'; setTimeout(() => $('copy').textContent = 'Copy text to send', 1500); }
